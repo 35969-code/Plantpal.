@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PLANTPAL - ชุมชนคนรักต้นไม้ (ฉบับสมบูรณ์)</title>
+
+    <!-- Libraries CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+    <!-- Google Fonts: Kanit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <!-- Custom CSS -->
+    <style>
+        :root {
+            --primary-green: #2a9d8f;
+            --secondary-blue: #264653;
+            --accent-yellow: #f4a261;
+            --light-bg: #f8f9fa;
+            --danger-color: #e76f51;
+            --font-family: 'Kanit', sans-serif;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--light-bg);
+        }
+
+        .navbar {
+            background: linear-gradient(90deg, var(--primary-green), #2ec4b6);
+            box-shadow: 0 4px 6px rgba(0,0,0,.1);
+        }
+
+        .card {
+            border: none;
+            border-radius: 1rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,.08);
+            transition: transform .2s ease-in-out, box-shadow .2s ease-in-out;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 16px rgba(0,0,0,.12);
+        }
+
+        .nav-pills .nav-link {
+            color: var(--secondary-blue);
+            font-weight: 500;
+            border-radius: 0.75rem;
+        }
+        .nav-pills .nav-link.active {
+            background-color: var(--primary-green);
+            box-shadow: 0 2px 4px rgba(42, 157, 143, 0.4);
+        }
+        
+        #main-map-view, #map {
+            height: 65vh; 
+            width: 100%;
+            border-radius: 1rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,.1);
+        }
+        #map { height: 300px; }
+
+        .notification-bell { position: relative; }
+        .notification-dot {
+            position: absolute; top: 0; right: 0; width: 10px; height: 10px;
+            background-color: var(--danger-color); border-radius: 50%; border: 2px solid white;
+        }
+        
+        #qr-code-placeholder {
+            width: 180px; height: 180px; background-color: #e9ecef;
+            display: flex; align-items: center; justify-content: center;
+            margin: 1rem auto; border-radius: 8px;
+        }
+        
+        /* Chat Box */
+        .chat-container { height: 300px; display: flex; flex-direction: column; }
+        .chat-messages { flex-grow: 1; overflow-y: auto; padding: 10px; background-color: #f1f1f1; border-radius: 8px; }
+        .chat-message { margin-bottom: 10px; padding: 8px 12px; border-radius: 18px; max-width: 80%; }
+        .chat-message.user { background-color: var(--primary-green); color: white; align-self: flex-end; }
+        .chat-message.grower { background-color: #fff; color: #333; border: 1px solid #ddd; align-self: flex-start; }
+        .chat-message-container { display: flex; }
+        .chat-message-container.user { justify-content: flex-end; }
+
+    </style>
+</head>
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark sticky-top">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="#"><i class="bi bi-tree-fill"></i> PLANTPAL</a>
+            <div id="user-info" class="d-flex align-items-center d-none">
+                <div class="dropdown me-3">
+                  <button class="btn btn-dark notification-bell" type="button" data-bs-toggle="dropdown">
+                    <i class="bi bi-bell-fill"></i>
+                    <span class="notification-dot d-none"></span>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end" id="notification-list"></ul>
+                </div>
+                <span class="navbar-text bg-light text-dark rounded-pill px-3 py-1 me-3">
+                    <i class="bi bi-award-fill text-warning"></i> <strong id="green-points">0</strong>
+                </span>
+                <span id="user-email" class="navbar-text me-3 d-none d-sm-inline"></span>
+                <button id="logout-button" class="btn btn-outline-light"><i class="bi bi-box-arrow-right"></i></button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container mt-4">
+
+        <!-- Auth Section -->
+        <div id="auth-section">
+            <div class="row justify-content-center"><div class="col-lg-6">
+                <div id="login-container"><h2 class="text-center mb-4">เข้าสู่ระบบ PLANTPAL</h2><form id="login-form"><div class="mb-3"><label class="form-label">อีเมล</label><input type="email" class="form-control" id="login-email" required></div><div class="mb-3"><label class="form-label">รหัสผ่าน</label><input type="password" class="form-control" id="login-password" required></div><button type="submit" class="btn btn-primary w-100">เข้าสู่ระบบ</button></form><p class="text-center mt-3">ยังไม่มีบัญชี? <a href="#" id="show-register">สมัครสมาชิก</a></p></div>
+                <div id="register-container" class="d-none"><h2 class="text-center mb-4">สร้างบัญชีใหม่</h2><form id="register-form"><div class="mb-3"><label class="form-label">อีเมล</label><input type="email" class="form-control" id="register-email" required></div><div class="mb-3"><label class="form-label">รหัสผ่าน</label><input type="password" class="form-control" id="register-password" required></div><button type="submit" class="btn btn-primary w-100">สมัครสมาชิก</button></form><p class="text-center mt-3">มีบัญชีแล้ว? <a href="#" id="show-login">เข้าสู่ระบบ</a></p></div>
+            </div></div>
+        </div>
+
+        <!-- App Section -->
+        <div id="app-section" class="d-none">
+             <!-- Promotions & Daily Reward -->
+            <div class="row">
+                <div class="col-md-7"><div class="card bg-success text-white mb-3"><div class="card-body"><h4 class="card-title"><i class="bi bi-calendar-heart"></i> กิจกรรมพิเศษ!</h4><p id="promo-text" class="card-text">ปลูกต้นไม้ในเดือนเกิด รับแต้มเขียว x2 ทันที!</p></div></div></div>
+                <div class="col-md-5"><div class="card mb-3"><div class="card-body text-center"><h5 class="card-title">รางวัลประจำวัน</h5><p class="card-text">กดรับแต้มเขียวฟรีทุกวัน!</p><button id="daily-reward-btn" class="btn btn-warning"><i class="bi bi-gift-fill"></i> กดรับ +5 แต้ม</button></div></div></div>
+            </div>
+
+            <ul class="nav nav-pills nav-fill mb-4" role="tablist">
+              <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#my-trees-panel"><i class="bi bi-tree"></i> ต้นไม้ของฉัน</button></li>
+              <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#map-view-panel"><i class="bi bi-map"></i> แผนที่สวน</button></li>
+              <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#community-panel"><i class="bi bi-globe-americas"></i> ชุมชน</button></li>
+              <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#gift-panel"><i class="bi bi-gift"></i> ส่งของขวัญ</button></li>
+            </ul>
+
+            <div class="tab-content">
+              <div class="tab-pane fade show active" id="my-trees-panel">
+                <div class="row">
+                    <div class="col-lg-4 mb-4">
+                        <div class="card"><div class="card-header"><h5 class="mb-0"><i class="bi bi-plus-circle-fill"></i> ฝากปลูกต้นไม้ใหม่</h5></div><div class="card-body"><form id="add-tree-form"><div class="mb-3"><label class="form-label">ชนิดต้นไม้</label><select class="form-select" id="tree-name" required><option value="สัก">สัก</option><option value="มะม่วง">มะม่วง</option><option value="ราชพฤกษ์">ราชพฤกษ์</option></select></div><div class="mb-3"><label class="form-label">พื้นที่ปลูก</label><select class="form-select" id="tree-location" required><option value="เชียงใหม่" data-lat="18.7877" data-lng="98.9931">เชียงใหม่</option><option value="น่าน" data-lat="18.7745" data-lng="100.7725">น่าน</option><option value="กาญจนบุรี" data-lat="14.0496" data-lng="99.5309">กาญจนบุรี</option></select></div><div class="d-grid"><button type="submit" class="btn btn-primary">ดำเนินการต่อ</button></div></form></div></div>
+                    </div>
+                    <div class="col-lg-8"><h3><i class="bi bi-collection-fill"></i> ต้นไม้ทั้งหมด</h3><div id="tree-list" class="row"></div></div>
+                </div>
+              </div>
+              <div class="tab-pane fade" id="map-view-panel"><h3 class="mb-3"><i class="bi bi-geo-alt-fill"></i> ภาพรวมสวนของคุณ</h3><div id="main-map-view"></div></div>
+              <div class="tab-pane fade" id="community-panel"><h3 class="mb-3"><i class="bi bi-activity"></i> เพื่อนๆ กำลังปลูกอะไรกันอยู่</h3><div id="community-feed-list" class="row"></div></div>
+              <div class="tab-pane fade" id="gift-panel"><div class="row justify-content-center"><div class="col-lg-8"><div class="card"><div class="card-body text-center"><i class="bi bi-gift-fill" style="font-size: 4rem; color: var(--accent-yellow);"></i><h3 class="mt-3">ส่งต้นไม้เป็นของขวัญ</h3><form id="gift-tree-form" class="text-start"><div class="mb-3"><label class="form-label">อีเมลผู้รับ</label><input type="email" class="form-control" id="gift-recipient-email" required></div><div class="mb-3"><label class="form-label">เลือกต้นไม้</label><select class="form-select" id="gift-tree-name" required><option value="ราชพฤกษ์">ราชพฤกษ์</option><option value="ชมพูพันธุ์ทิพย์">ชมพูพันธุ์ทิพย์</option></select></div><div class="mb-3"><label class="form-label">ข้อความอวยพร</label><textarea class="form-control" id="gift-message" rows="3"></textarea></div><div class="d-grid"><button type="submit" class="btn btn-primary">ดำเนินการต่อ</button></div></form></div></div></div></div></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modals -->
+    <div class="modal fade" id="paymentModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title" id="payment-title">ช่องทางการชำระเงิน</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body"><ul class="nav nav-tabs nav-fill" role="tablist"><li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#onetime-payment">ชำระครั้งเดียว</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subscription-payment">สมัครสมาชิก</button></li></ul><div class="tab-content pt-3"><div class="tab-pane fade show active" id="onetime-payment"><p>ค่าบริการสำหรับ <strong id="payment-description"></strong>: <span class="fw-bold h5">500 บาท</span></p><div class="text-center"><p class="fw-bold">สแกน QR Code (PromptPay)</p><div id="qr-code-placeholder"><i class="bi bi-qr-code" style="font-size: 5rem;"></i></div><hr><p class="fw-bold">ชำระผ่านบัตรเครดิต</p><form id="credit-card-form"><div class="mb-2"><input class="form-control" placeholder="หมายเลขบัตร" required></div><div class="row"><div class="col"><input class="form-control" placeholder="MM/YY" required></div><div class="col"><input class="form-control" placeholder="CVC" required></div></div></form></div></div><div class="tab-pane fade" id="subscription-payment"><div class="text-center"><h4><i class="bi bi-star-fill text-warning"></i> PLANTPAL+</h4><p>ปลูกต้นไม้อัตโนมัติ 1 ต้นทุกเดือน พร้อมรับแต้มโบนัส!</p><p class="h4">เพียง 450 บาท/เดือน</p><button class="btn btn-success mt-2">สมัครสมาชิกเลย</button></div></div></div></div>
+                <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button><button id="confirm-payment-btn" class="btn btn-primary">ยืนยันการชำระเงิน</button></div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="treeDetailModal" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title" id="treeDetailTitle"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body"><div class="row"><div class="col-lg-8"><ul class="nav nav-tabs"><li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#timeline">ไทม์ไลน์</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#chat">สื่อสาร</button></li></ul><div class="tab-content pt-3"><div class="tab-pane active" id="timeline"></div><div class="tab-pane" id="chat"><div class="chat-container"><div class="chat-messages" id="chat-box-messages"></div><form id="chat-form"><div class="input-group"><input type="text" id="chat-message-input" class="form-control" placeholder="พิมพ์ข้อความ..." required><button class="btn btn-primary"><i class="bi bi-send-fill"></i></button></div></form></div></div></div></div><div class="col-lg-4"><h5><i class="bi bi-bar-chart-line-fill"></i> กราฟการเติบโต</h5><canvas id="growthChart"></canvas><h5 class="mt-4"><i class="bi bi-geo-alt-fill"></i> ตำแหน่ง</h5><div id="map"></div></div></div></div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="shareModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">แชร์ต้นไม้ของคุณ</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div id="share-card-content" class="p-3 rounded text-center"><h4 id="share-card-title"></h4><div id="share-card-qrcode" class="d-flex justify-content-center my-3"></div><p>ปลูกที่ <strong id="share-card-location"></strong></p><span class="badge bg-primary" id="share-card-badge"></span></div><div class="input-group mt-3"><input type="text" id="share-link-input" class="form-control" readonly><button id="copy-share-link-btn" class="btn btn-outline-secondary"><i class="bi bi-clipboard"></i></button></div></div></div></div>
+    <div class="modal fade" id="giftClaimModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">คุณได้รับของขวัญ!</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body text-center"><i class="bi bi-gift-fill text-warning" style="font-size: 4rem;"></i><p class="mt-3">คุณได้รับต้น <strong id="gift-claim-tree-name"></strong> เป็นของขวัญจาก <strong id="gift-claim-sender"></strong></p><div class="alert alert-info" id="gift-claim-message"></div></div><div class="modal-footer"><button id="claim-gift-btn" class="btn btn-primary">รับของขวัญ</button></div></div></div></div>
+    
+    <!-- JS Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getDatabase, ref, onValue, update, remove, push, set, serverTimestamp, query, orderByChild, equalTo, get } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+        /*
+            =============================================================================
+            !!! โปรดอ่าน: วิธีแก้ไขข้อผิดพลาด "PERMISSION DENIED" !!!
+            =============================================================================
+            ข้อผิดพลาดนี้ไม่ได้เกิดจากโค้ด แต่เกิดจาก "กฎความปลอดภัย" ใน Firebase ของคุณ
+            ซึ่งกำลังปิดกั้นไม่ให้แอปเข้าถึงข้อมูลได้
+
+            **วิธีแก้ไข (ต้องทำในเว็บ Firebase เท่านั้น):**
+
+            1.  ไปที่โปรเจกต์ Firebase ของคุณ: https://console.firebase.google.com/
+            2.  เลือกโปรเจกต์ 'green-zone-9ca7b'
+            3.  ในเมนูด้านซ้าย เลือก Build > Realtime Database
+            4.  คลิกที่แท็บ "Rules" (กฎ) ด้านบน
+            5.  **ลบกฎเก่าทิ้งทั้งหมด** และนำโค้ดด้านล่างนี้ไปวางแทนที่:
+
+            {
+              "rules": {
+                "users": {
+                  "$uid": {
+                    ".read": "$uid === auth.uid",
+                    ".write": "$uid === auth.uid"
+                  }
+                },
+                "community_feed": {
+                  ".read": "auth != null",
+                  ".write": "auth != null"
+                },
+                "gifts": {
+                  ".read": "auth != null",
+                  ".write": "auth != null"
+                }
+              }
+            }
+
+            6.  กดปุ่ม "Publish" (เผยแพร่) สีฟ้า
+
+            หลังจากทำตามนี้แล้ว แอปจะกลับมาทำงานได้ตามปกติครับ
+        */
+
+        // --- Configs and Initialization ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCZsB6qgjtBwLzG2Neo0_Ea_rOnuu5maZc",
+            authDomain: "green-zone-9ca7b.firebaseapp.com",
+            databaseURL: "https://green-zone-9ca7b-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "green-zone-9ca7b",
+            storageBucket: "green-zone-9ca7b.appspot.com",
+            messagingSenderId: "913881004537",
+            appId: "1:913881004537:web:750b5fd002fc24ea1ca528"
+        };
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        // --- Global State ---
+        let currentUser = null;
+        let paymentContext = {};
+        let mainMapView, detailMapView, growthChart;
+        let mainMapMarkers = [];
+
+        // --- UI Elements ---
+        const ui = {
+            auth: document.getElementById('auth-section'),
+            app: document.getElementById('app-section'),
+            login: { container: document.getElementById('login-container'), form: document.getElementById('login-form') },
+            register: { container: document.getElementById('register-container'), form: document.getElementById('register-form') },
+            showLoginBtn: document.getElementById('show-login'),
+            showRegisterBtn: document.getElementById('show-register'),
+            logoutBtn: document.getElementById('logout-button'),
+            userInfo: document.getElementById('user-info'),
+            userEmail: document.getElementById('user-email'),
+            greenPoints: document.getElementById('green-points'),
+            treeList: document.getElementById('tree-list'),
+            dailyRewardBtn: document.getElementById('daily-reward-btn'),
+            communityFeed: document.getElementById('community-feed-list'),
+            notification: { bell: document.querySelector('.notification-bell'), dot: document.querySelector('.notification-dot'), list: document.getElementById('notification-list') },
+            modals: {
+                payment: new bootstrap.Modal('#paymentModal'),
+                treeDetail: new bootstrap.Modal('#treeDetailModal'),
+                share: new bootstrap.Modal('#shareModal'),
+                giftClaim: new bootstrap.Modal('#giftClaimModal'),
+            },
+        };
+
+        // --- Auth State Change Listener ---
+        onAuthStateChanged(auth, user => {
+            currentUser = user;
+            ui.auth.classList.toggle('d-none', !!user);
+            ui.app.classList.toggle('d-none', !user);
+            ui.userInfo.classList.toggle('d-none', !user);
+            if (user) {
+                ui.userEmail.textContent = user.email;
+                attachAppListeners(); 
+            } else {
+                if (mainMapView) {
+                    mainMapView.remove();
+                    mainMapView = null;
+                }
+            }
+        });
+        
+        // --- Authentication Event Handlers ---
+        ui.login.form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = ui.login.form['login-email'].value;
+            const password = ui.login.form['login-password'].value;
+            signInWithEmailAndPassword(auth, email, password)
+                .catch(error => alert(`เกิดข้อผิดพลาด: ${error.message}`));
+        });
+
+        ui.register.form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = ui.register.form['register-email'].value;
+            const password = ui.register.form['register-password'].value;
+            createUserWithEmailAndPassword(auth, email, password)
+                .catch(error => alert(`เกิดข้อผิดพลาด: ${error.message}`));
+        });
+        
+        ui.logoutBtn.addEventListener('click', () => {
+            signOut(auth);
+        });
+        
+        ui.showRegisterBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            ui.login.container.classList.add('d-none');
+            ui.register.container.classList.remove('d-none');
+        });
+
+        ui.showLoginBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            ui.register.container.classList.add('d-none');
+            ui.login.container.classList.remove('d-none');
+        });
+
+
+        // --- Main App Event Listeners ---
+        async function attachAppListeners() {
+            try {
+                // First, try a simple read to confirm permissions. If this fails, the catch block will run.
+                await get(ref(db, `users/${currentUser.uid}`));
+
+                // If the read succeeds, attach all real-time listeners.
+                initMainMapView();
+                
+                onValue(ref(db, `users/${currentUser.uid}`), snap => {
+                    const userData = snap.val() || { points: 0, trees: {} };
+                    ui.greenPoints.textContent = userData.points;
+                    renderMyTrees(userData.trees);
+                    updateNotifications(userData.trees);
+                    if (mainMapView) updateMainMapViewMarkers(userData.trees);
+                });
+                onValue(ref(db, 'community_feed'), snap => renderCommunityFeed(snap.val()));
+
+                // Attach other listeners now that we know permissions are okay
+                document.getElementById('add-tree-form').onsubmit = e => { e.preventDefault(); setupPayment('plant', e.target); };
+                document.getElementById('gift-tree-form').onsubmit = e => { e.preventDefault(); setupPayment('gift', e.target); };
+                document.getElementById('tree-list').onclick = handleTreeListClick;
+                ui.dailyRewardBtn.onclick = handleDailyReward;
+                
+                checkPendingGifts();
+                checkDailyRewardStatus();
+
+            } catch (error) {
+                console.error("PERMISSION DENIED:", error);
+                alert("เกิดข้อผิดพลาดในการเข้าถึงข้อมูล (Permission denied).\n\nปัญหานี้มักเกิดจาก Security Rules ใน Firebase ของคุณยังไม่ถูกต้อง โปรดตรวจสอบการตั้งค่าตามคำแนะนำในคอมเมนต์ของโค้ด");
+                signOut(auth); // Log out to prevent further issues
+            }
+        }
+
+        // --- Payment Flow ---
+        function setupPayment(type, form) {
+            paymentContext = { type, form };
+            const treeName = form[type === 'plant' ? 'tree-name' : 'gift-tree-name'].value;
+            document.getElementById('payment-description').textContent = type === 'plant' ? `ต้น ${treeName}` : `ของขวัญต้น ${treeName}`;
+            ui.modals.payment.show();
+        }
+
+        document.getElementById('confirm-payment-btn').onclick = () => {
+            if (!currentUser) return;
+            const { type, form } = paymentContext;
+            if (type === 'plant') {
+                const treeData = createTreeObject(form);
+                const newTreeRef = push(ref(db, `users/${currentUser.uid}/trees`));
+                set(newTreeRef, treeData);
+                addToCommunityFeed(treeData);
+                updatePoints(10);
+            } else if (type === 'gift') {
+                const treeData = createTreeObject(form, true);
+                const newGiftRef = push(ref(db, 'gifts'));
+                set(newGiftRef, {
+                    recipientEmail: form['gift-recipient-email'].value.toLowerCase(),
+                    senderEmail: currentUser.email,
+                    treeData,
+                    status: 'pending',
+                });
+                alert('ส่งของขวัญสำเร็จ!');
+            }
+            form.reset();
+            ui.modals.payment.hide();
+        };
+
+        // --- Data Handling & Rendering ---
+        function createTreeObject(form, isGift = false) {
+            const treeName = form[isGift ? 'gift-tree-name' : 'tree-name'].value;
+            const locationSelect = isGift ? null : form['tree-location'];
+            const location = isGift ? 'สวนของขวัญ' : locationSelect.value;
+            const selectedOption = isGift ? null : locationSelect.options[locationSelect.selectedIndex];
+            return {
+                name: treeName,
+                location: location,
+                plantedAt: serverTimestamp(),
+                locationCoords: isGift ? {lat: 13.75, lng: 100.5} : { lat: parseFloat(selectedOption.dataset.lat), lng: parseFloat(selectedOption.dataset.lng) },
+                isGift: isGift,
+                senderEmail: isGift ? currentUser.email : null,
+                giftMessage: isGift ? form['gift-message'].value : null,
+                updates: { 'initial': { date: new Date().toISOString(), height: 10, photo: 'https://placehold.co/600x400/2a9d8f/ffffff?text=Planted!', note: 'ปลูกเรียบร้อยแล้ว!' } },
+                messages: { 'initial': { text: 'สวัสดี! เราจะดูแลต้นไม้ของคุณอย่างดี', sender: 'grower', timestamp: serverTimestamp(), read: false } }
+            };
+        }
+        
+        function renderMyTrees(trees) {
+            ui.treeList.innerHTML = !trees ? '<p class="text-muted">ยังไม่มีต้นไม้</p>' : Object.entries(trees).map(([id, tree]) => `
+                <div class="col-md-6 mb-4">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <h5 class="card-title">${tree.isGift ? '<i class="bi bi-gift-fill text-warning"></i>' : ''} ${tree.name}</h5>
+                            <p class="card-text"><i class="bi bi-geo-alt-fill"></i> ${tree.location}</p>
+                            ${tree.isGift ? `<p class="card-text small text-muted">จาก: ${tree.senderEmail}</p>` : ''}
+                            <button class="btn btn-primary btn-sm detail-btn" data-id="${id}">รายละเอียด</button>
+                            <button class="btn btn-info btn-sm share-btn" data-id="${id}">แชร์</button>
+                        </div>
+                    </div>
+                </div>`).join('');
+        }
+
+        function renderCommunityFeed(feed) {
+             ui.communityFeed.innerHTML = !feed ? '' : Object.values(feed).sort((a,b) => b.timestamp - a.timestamp).slice(0, 12).map(item => `
+                <div class="col-md-6 col-lg-4 mb-4">
+                    <div class="card h-100"><div class="card-body">
+                        <h5><i class="bi bi-tree text-success"></i> ${item.treeName}</h5>
+                        <p class="mb-1"><strong>ผู้ปลูก:</strong> ${item.ownerEmail.split('@')[0]}</p>
+                        <p><strong>พื้นที่:</strong> ${item.location}</p>
+                        <small class="text-muted">${new Date(item.timestamp).toLocaleDateString('th-TH')}</small>
+                    </div></div>
+                </div>`).join('');
+        }
+        
+        // --- Gift System ---
+        async function checkPendingGifts() {
+            if (!currentUser) return;
+            const giftsRef = query(ref(db, 'gifts'), orderByChild('recipientEmail'), equalTo(currentUser.email.toLowerCase()));
+            const snapshot = await get(giftsRef);
+            if (!snapshot.exists()) return;
+
+            snapshot.forEach(childSnap => {
+                const gift = childSnap.val();
+                const giftId = childSnap.key;
+                if(gift.status === 'pending') {
+                    document.getElementById('gift-claim-tree-name').textContent = gift.treeData.name;
+                    document.getElementById('gift-claim-sender').textContent = gift.senderEmail;
+                    document.getElementById('gift-claim-message').textContent = gift.treeData.giftMessage;
+                    document.getElementById('claim-gift-btn').onclick = () => claimGift(giftId, gift.treeData);
+                    ui.modals.giftClaim.show();
+                }
+            });
+        }
+        function claimGift(giftId, treeData) {
+            if (!currentUser) return;
+            const newTreeRef = push(ref(db, `users/${currentUser.uid}/trees`));
+            set(newTreeRef, treeData);
+            update(ref(db, `gifts/${giftId}`), { status: 'claimed' });
+            ui.modals.giftClaim.hide();
+            alert('รับของขวัญสำเร็จแล้ว!');
+        }
+        
+        // --- Tree Detail Modal & Sub-components ---
+        async function handleTreeListClick(e) {
+            const btn = e.target.closest('button');
+            if (!btn || !currentUser) return;
+            const treeId = btn.dataset.id;
+            
+            const treeSnap = await get(ref(db, `users/${currentUser.uid}/trees/${treeId}`));
+            const tree = treeSnap.val();
+            if(!tree) return;
+
+            if (btn.classList.contains('detail-btn')) {
+                document.getElementById('treeDetailTitle').textContent = `รายละเอียดต้น${tree.name}`;
+                renderTimeline(tree.updates);
+                renderChat(tree.messages, treeId);
+                renderGrowthChart(tree.updates);
+                initDetailMap(tree.locationCoords);
+                ui.modals.treeDetail.show();
+
+                const updates = {};
+                Object.keys(tree.messages || {}).forEach(msgId => { updates[`/users/${currentUser.uid}/trees/${treeId}/messages/${msgId}/read`] = true; });
+                update(ref(db), updates);
+
+            } else if (btn.classList.contains('share-btn')) {
+                 const shareLink = `https://plantpal.example.com/tree/${treeId}`;
+                document.getElementById('share-card-title').textContent = `ต้น${tree.name}ของฉัน`;
+                document.getElementById('share-card-location').textContent = tree.location;
+                document.getElementById('share-card-badge').textContent = `ปลูกโดย ${currentUser.email.split('@')[0]}`;
+                document.getElementById('share-link-input').value = shareLink;
+                const qrcodeContainer = document.getElementById('share-card-qrcode');
+                qrcodeContainer.innerHTML = '';
+                new QRCode(qrcodeContainer, { text: shareLink, width: 128, height: 128 });
+                ui.modals.share.show();
+            }
+        }
+        
+        function renderTimeline(updates) {
+             document.getElementById('timeline').innerHTML = !updates ? '' : Object.values(updates).sort((a,b) => new Date(b.date) - new Date(a.date)).map(up => `
+                <div class="d-flex mb-3"><img src="${up.photo}" class="rounded me-3" width="100" height="100" style="object-fit: cover;"><div>
+                    <strong>${new Date(up.date).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}</strong>
+                    <p>${up.note}</p>
+                    ${up.height ? `<span class="badge bg-success">สูง ${up.height} ซม.</span>` : ''}
+                </div></div>`).join('');
+        }
+        
+        function renderChat(messages, treeId) {
+            const chatBox = document.getElementById('chat-box-messages');
+            chatBox.innerHTML = !messages ? '' : Object.values(messages).sort((a, b) => a.timestamp - b.timestamp).map(msg => `
+                <div class="chat-message-container ${msg.sender === 'user' ? 'user' : ''}">
+                    <div class="chat-message ${msg.sender}">${msg.text}</div>
+                </div>`).join('');
+            chatBox.scrollTop = chatBox.scrollHeight;
+            
+            document.getElementById('chat-form').onsubmit = e => {
+                e.preventDefault();
+                if (!currentUser) return;
+                const input = document.getElementById('chat-message-input');
+                if (!input.value.trim()) return;
+                const newMessageRef = push(ref(db, `users/${currentUser.uid}/trees/${treeId}/messages`));
+                set(newMessageRef, { text: input.value, sender: 'user', timestamp: serverTimestamp() });
+                input.value = '';
+            };
+        }
+
+        function renderGrowthChart(updates) {
+            const canvas = document.getElementById('growthChart');
+            if (!canvas) return; // Add a check to ensure canvas exists
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return; // Add a check for context
+
+            const sortedUpdates = Object.values(updates || {}).sort((a, b) => new Date(a.date) - new Date(b.date));
+            const labels = sortedUpdates.map(u => new Date(u.date).toLocaleDateString('th-TH'));
+            const data = sortedUpdates.map(u => u.height);
+            
+            if(growthChart) growthChart.destroy();
+            try {
+                growthChart = new Chart(ctx, {
+                    type: 'line',
+                    data: { labels, datasets: [{ label: 'ความสูง (ซม.)', data, borderColor: 'rgba(42, 157, 143, 1)', tension: 0.1 }] },
+                });
+            } catch (error) {
+                console.error("Failed to create chart:", error);
+            }
+        }
+        
+        // --- Map Functions ---
+        function initMainMapView() {
+            if (mainMapView) return;
+            mainMapView = L.map('main-map-view').setView([13.7563, 100.5018], 6);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mainMapView);
+        }
+
+        function updateMainMapViewMarkers(trees) {
+            mainMapMarkers.forEach(marker => marker.remove());
+            mainMapMarkers = [];
+            if (!trees) return;
+            Object.values(trees).forEach(tree => {
+                if (tree.locationCoords) {
+                    const marker = L.marker([tree.locationCoords.lat, tree.locationCoords.lng])
+                        .addTo(mainMapView)
+                        .bindPopup(`<b>${tree.name}</b><br>${tree.location}`);
+                    mainMapMarkers.push(marker);
+                }
+            });
+        }
+
+        function initDetailMap(coords) {
+            if (detailMapView) detailMapView.remove();
+            detailMapView = L.map('map').setView([coords.lat, coords.lng], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(detailMapView);
+            L.marker([coords.lat, coords.lng]).addTo(detailMapView);
+            setTimeout(() => detailMapView.invalidateSize(), 400);
+        }
+        
+        // --- Other App Logic ---
+        function updateNotifications(trees) {
+            const unreadMessages = [];
+            Object.values(trees || {}).forEach(tree => {
+                Object.values(tree.messages || {}).forEach(msg => {
+                    if (msg.sender === 'grower' && !msg.read) {
+                        unreadMessages.push(`ข้อความใหม่สำหรับต้น${tree.name}`);
+                    }
+                });
+            });
+            ui.notification.dot.classList.toggle('d-none', unreadMessages.length === 0);
+            ui.notification.list.innerHTML = unreadMessages.length > 0
+                ? unreadMessages.map(msg => `<li><a class="dropdown-item" href="#">${msg}</a></li>`).join('')
+                : '<li><span class="dropdown-item-text">ไม่มีการแจ้งเตือนใหม่</span></li>';
+        }
+        
+        function handleDailyReward() {
+            const today = new Date().toDateString();
+            if (localStorage.getItem('plantpal_daily_reward') === today) {
+                alert('คุณรับรางวัลวันนี้ไปแล้ว!');
+                return;
+            }
+            updatePoints(5);
+            localStorage.setItem('plantpal_daily_reward', today);
+            alert('รับ 5 แต้มสำเร็จ!');
+            checkDailyRewardStatus();
+        }
+
+        function checkDailyRewardStatus() {
+            const btn = ui.dailyRewardBtn;
+            const today = new Date().toDateString();
+            if (localStorage.getItem('plantpal_daily_reward') === today) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> รับแล้ว';
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-gift-fill"></i> กดรับ +5 แต้ม';
+            }
+        }
+
+        function updatePoints(amount) { 
+            if (!currentUser) return;
+            onValue(ref(db, `users/${currentUser.uid}/points`), s => {
+                update(ref(db, `users/${currentUser.uid}`), { points: (s.val() || 0) + amount })
+            }, { onlyOnce: true }); 
+        }
+        function addToCommunityFeed(treeData) { 
+             if (!currentUser) return;
+            set(push(ref(db, 'community_feed')), { 
+                treeName: treeData.name, 
+                location: treeData.location, 
+                ownerEmail: currentUser.email, 
+                timestamp: serverTimestamp() 
+            }); 
+        }
+
+    </script>
+</body>
+</html>
+
